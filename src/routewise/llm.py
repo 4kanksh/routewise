@@ -1,9 +1,12 @@
 """One place for every LLM call, so calls, tokens and cost can be counted per research run."""
 
+import logging
 from contextvars import ContextVar
 from dataclasses import dataclass
 
 from .config import settings
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -13,7 +16,7 @@ class Meter:
     cost_usd: float = 0.0
 
 
-_meter: ContextVar[Meter] = ContextVar("routewise_meter", default=Meter())
+_meter: ContextVar[Meter | None] = ContextVar("routewise_meter", default=None)
 
 
 def start_meter() -> Meter:
@@ -33,12 +36,14 @@ def complete(prompt: str, max_tokens: int = 800, model: str | None = None) -> st
         temperature=0,
     )
     meter = _meter.get()
+    if meter is None:
+        meter = start_meter()
     meter.calls += 1
     usage = getattr(resp, "usage", None)
     if usage is not None:
         meter.tokens += getattr(usage, "total_tokens", 0) or 0
     try:
         meter.cost_usd += completion_cost(completion_response=resp) or 0.0
-    except Exception:
-        pass  # free or unknown models have no price table
+    except Exception:  # noqa: BLE001 - free or unknown models have no price table
+        log.debug("no price for model %s", resp.model)
     return resp.choices[0].message.content or ""
