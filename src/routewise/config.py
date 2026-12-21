@@ -18,6 +18,12 @@ class Settings:
         return model
 
     @property
+    def fallback_models(self) -> list[str]:
+        """Comma-separated models to switch to when the main one is out of quota or refuses."""
+        raw = os.getenv("ROUTEWISE_FALLBACK_MODELS", "")
+        return [m.strip() for m in raw.split(",") if m.strip()]
+
+    @property
     def judge_model(self) -> str:
         return os.getenv("ROUTEWISE_JUDGE_MODEL") or self.llm_model
 
