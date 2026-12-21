@@ -50,8 +50,11 @@ def search_agent(state: ResearchState) -> dict:
     seen = {s["url"] for s in sources}
     for query in queries:
         for r in web_search(query, RESULTS_PER_QUERY):
-            url = r.get("href")
-            if url and url not in seen and len(sources) < MAX_SOURCES:
+            url = r.get("href") or ""
+            # Some search backends return relative redirect links ("/go/v1/..."): unreadable.
+            if not url.startswith(("http://", "https://")):
+                continue
+            if url not in seen and len(sources) < MAX_SOURCES:
                 seen.add(url)
                 sources.append(
                     {"url": url, "title": r.get("title", ""), "snippet": r.get("body", ""),

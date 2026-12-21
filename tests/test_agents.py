@@ -6,7 +6,8 @@ from routewise import agents
 def test_search_agent_dedupes_and_caps_sources(monkeypatch):
     monkeypatch.setattr(agents, "complete", lambda *a, **k: "lora memory\n- lora paper\n3. x")
     hits = [{"href": f"https://e.com/{i}", "title": f"t{i}", "body": "b"} for i in range(3)]
-    monkeypatch.setattr(agents, "web_search", lambda q, n: hits)  # same hits for every query
+    hits_with_junk = hits + [{"href": "/go/v1/redirect", "title": "r", "body": "b"}]
+    monkeypatch.setattr(agents, "web_search", lambda q, n: hits_with_junk)  # same for every query
 
     out = agents.search_agent({"question": "What is LoRA?"})
 
