@@ -79,3 +79,6 @@ def test_guard_blocks_impossible_routes():
     assert guard(Route.FACTCHECK, {}, 10) == Route.WRITE
     assert guard(Route.READ, {"sources": []}, 10) == Route.SEARCH
     assert guard(Route.SEARCH, {"steps": 10, "draft": "d"}, 10) == Route.DONE
+    checked = {"draft": "d", "checked": True}
+    assert guard(Route.FACTCHECK, {**checked, "issues": []}, 10) == Route.DONE
+    assert guard(Route.FACTCHECK, {**checked, "issues": ["x"]}, 10) == Route.WRITE

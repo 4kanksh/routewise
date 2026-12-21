@@ -18,6 +18,8 @@ def guard(route: Route, state: ResearchState, max_steps: int) -> Route:
         return Route.WRITE
     if route == Route.FACTCHECK and not has_draft:
         return Route.WRITE
+    if route == Route.FACTCHECK and state.get("checked"):  # this draft was already checked
+        return Route.WRITE if state.get("issues") else Route.DONE
     if route == Route.READ and not any(not s["read"] for s in state.get("sources", [])):
         return Route.SEARCH
     return route
