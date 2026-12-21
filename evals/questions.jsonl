@@ -1,0 +1,10 @@
+{"id": "q001", "question": "How does LoRA reduce the memory needed to fine-tune a large language model?", "topic": "ml"}
+{"id": "q002", "question": "What are the main differences between RAG and fine-tuning for adding knowledge to an LLM?", "topic": "ml"}
+{"id": "q003", "question": "Why did the James Webb Space Telescope need a sunshield, and how does it work?", "topic": "science"}
+{"id": "q004", "question": "What causes the urban heat island effect and which mitigation strategies work best?", "topic": "environment"}
+{"id": "q005", "question": "How do mRNA vaccines train the immune system, and how long does the mRNA stay in the body?", "topic": "health"}
+{"id": "q006", "question": "What is the difference between a Roth IRA and a traditional IRA for someone early in their career?", "topic": "finance"}
+{"id": "q007", "question": "How does India's UPI payment system work, and why did it grow so fast?", "topic": "technology"}
+{"id": "q008", "question": "What are solid-state batteries and what problems are stopping them from mass production?", "topic": "technology"}
+{"id": "q009", "question": "Why is the Rust programming language considered memory-safe without a garbage collector?", "topic": "software"}
+{"id": "q010", "question": "What evidence links sleep deprivation to reduced memory consolidation?", "topic": "health"}
