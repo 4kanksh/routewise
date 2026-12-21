@@ -1,33 +1,13 @@
 """Public Gradio demo. Rate-limited so strangers can't drain the API budget."""
 
-import time
-from collections import defaultdict, deque
-
 import gradio as gr
 
 from routewise.config import settings
+from routewise.ratelimit import RateLimiter
 from routewise.run import research
 
-PER_USER_PER_HOUR = 5
-TOTAL_PER_DAY = 200
 MAX_QUESTION_CHARS = 300
-
-_user_hits: dict[str, deque] = defaultdict(deque)
-_all_hits: deque = deque()
-
-
-def allowed(user: str, now: float | None = None) -> bool:
-    now = time.time() if now is None else now
-    hits = _user_hits[user]
-    while hits and now - hits[0] > 3600:
-        hits.popleft()
-    while _all_hits and now - _all_hits[0] > 86400:
-        _all_hits.popleft()
-    if len(hits) >= PER_USER_PER_HOUR or len(_all_hits) >= TOTAL_PER_DAY:
-        return False
-    hits.append(now)
-    _all_hits.append(now)
-    return True
+limiter = RateLimiter(per_user_per_hour=5, total_per_day=200)
 
 
 def client_id(request: gr.Request | None) -> str:
@@ -44,7 +24,7 @@ def ask(question: str, request: gr.Request):
     question = (question or "").strip()[:MAX_QUESTION_CHARS]
     if not question:
         return "Type a research question first.", ""
-    if not allowed(client_id(request)):
+    if not limiter.allow(client_id(request)):
         return "The demo's rate limit is reached. Please try again later.", ""
     try:
         result = research(question)
