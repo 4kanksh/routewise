@@ -34,6 +34,7 @@ def complete(prompt: str, max_tokens: int = 800, model: str | None = None) -> st
         messages=[{"role": "user", "content": prompt}],
         max_tokens=max_tokens,
         temperature=0,
+        drop_params=True,  # some models (e.g. newer Gemini) reject temperature; skip, don't fail
     )
     meter = _meter.get()
     if meter is None:
