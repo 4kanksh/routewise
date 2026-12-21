@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "routewise"
+version = "0.1.0"
+description = "Multi-agent research assistant orchestrated by a small fine-tuned router model"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "langgraph>=0.2",
+    "litellm>=1.40",
+    "ddgs>=9.0",
+    "trafilatura>=1.12",
+    "gradio>=5.0",
+    "mlflow>=2.15",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+router = ["transformers>=4.46", "torch>=2.3"]
+train = ["routewise[router]", "datasets>=2.20", "scikit-learn>=1.5", "accelerate>=0.33"]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
