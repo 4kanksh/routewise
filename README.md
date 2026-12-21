@@ -20,18 +20,16 @@ question ──► │ ROUTER ──► search ──► ROUTER ──► read �
 - **Graph** (`src/routewise/graph.py`): LangGraph wiring, step cap and guardrails.
 - **MLOps**: MLflow tracking for training and evals, Docker, GitHub Actions CI, run logs for monitoring.
 
-## Results
+## Evaluation
 
-_Fill in from `evals/run_evals.py` (50–100 questions) and `training/eval_router.py`._
+All three routers are compared on the same question set (`evals/questions.jsonl`):
 
-| Router | Success rate | Avg steps | Router latency | LLM calls / question | Cost / question |
-|---|---|---|---|---|---|
-| LLM | | | | | |
-| Rule | | | | | |
-| Small (fine-tuned) | | | | | |
+- **Success rate:** an LLM judge scores each report from 1 to 5; a 4 or 5 counts as a success.
+- **Citation validity:** the share of `[n]` citations that point to a real source.
+- **Efficiency:** steps, latency, LLM calls and cost per question.
 
-Router accuracy on held-out questions (split by question to avoid leakage): _accuracy / macro-F1_.
-LLM-judge agreement with hand grading on 15 answers: _x/15_.
+The small router is also scored on held-out routing decisions (accuracy, macro-F1, latency). The data is
+split by question, so no test question appears in training. Every run is logged to MLflow.
 
 ## Quickstart
 
@@ -94,17 +92,20 @@ training/            data collection, dataset split, fine-tuning, router compari
 scripts/report.py    monitoring and drift report
 ```
 
-## What didn't work
+## Lessons learned
 
-_Write this honestly; interviewers love it._
+The first runs against real models and the live web exposed problems the offline tests could not:
 
-## Resume bullets (template)
-
-- Built **RouteWise**, a LangGraph multi-agent research assistant (search, read, write, fact-check) deployed
-  publicly on Hugging Face Spaces with rate limiting.
-- Distilled the LLM orchestrator into a fine-tuned **66M-parameter router** (X% accuracy, macro-F1 Y),
-  cutting LLM calls per question by Z% and cost by W% at equal answer quality on a 100-question eval set.
-- Built the evaluation and MLOps pipeline: LLM-as-judge validated against hand grading, MLflow experiment
-  tracking, Docker, GitHub Actions CI, and route-distribution monitoring for drift.
+- **Reasoning models returned empty answers.** Their hidden "thinking" tokens come out of the same budget
+  as the reply, so a 5-token router answer was used up before any text appeared. Calls now reserve extra
+  tokens for reasoning and ask for low reasoning effort.
+- **Silent fallbacks would have poisoned the training data.** When the LLM router's reply could not be
+  parsed, the rule router stepped in, and its decision was logged as if the LLM had made it. Only real LLM
+  decisions are logged as labels now.
+- **Free-tier limits shape the design.** A research question takes about 27 LLM calls, so per-minute and
+  per-day quotas matter. Calls wait out short rate limits and switch to a fallback model when a daily
+  quota runs out.
+- **Search results are messy.** Some came back as relative redirect links that cannot be opened; they are
+  now filtered out before the read step.
 
 See [PLAN.md](PLAN.md) for the build plan.
