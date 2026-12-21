@@ -45,7 +45,7 @@ def search_agent(state: ResearchState) -> dict:
         f"Question: {state['question']}\n\nNotes so far:\n{_notes(state)}",
         max_tokens=150,
     )
-    queries = [q.strip('"') for q in _bullets(reply)][:3]
+    queries = [q.strip('"') for q in _bullets(reply)][:3] or [state["question"]]
     sources: list[Source] = list(state.get("sources", []))
     seen = {s["url"] for s in sources}
     for query in queries:

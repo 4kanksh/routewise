@@ -40,6 +40,28 @@ def test_graph_runs_full_loop_and_logs_decisions(tmp_path):
     assert "question: q" in rows[0]["state_text"]
 
 
+def test_rule_fallback_decisions_are_not_logged_as_training_labels(tmp_path):
+    class FlakyLLMRouter:
+        """Pretends the LLM answered on odd steps and was unparseable on even ones."""
+
+        name = "llm"
+
+        def __init__(self):
+            self.last_source, self.n = "llm", 0
+
+        def route(self, state):
+            self.n += 1
+            self.last_source = "llm" if self.n % 2 else "rule_fallback"
+            return RuleRouter().route(state)
+
+    log = tmp_path / "routes.jsonl"
+    graph = build_graph(FlakyLLMRouter(), log_path=log, agents=fake_agents())
+    out = graph.invoke({"question": "q"})
+
+    assert len(out["history"]) == 5
+    assert len(log.read_text().splitlines()) == 3  # steps 1, 3, 5 only
+
+
 def test_step_cap_always_terminates():
     class AlwaysSearch:
         name = "stuck"

@@ -22,7 +22,14 @@ Answer with one word: search, read, write, factcheck or done."""
 class LLMRouter:
     name = "llm"
 
+    def __init__(self) -> None:
+        # "llm" when the model's own answer was used, "rule_fallback" when it couldn't be parsed.
+        # Only real LLM decisions may become training labels for the small router.
+        self.last_source = self.name
+
     def route(self, state: ResearchState) -> Route:
         reply = complete(PROMPT.format(state=state_text(state)), max_tokens=5)
+        route = parse_route(reply)
+        self.last_source = self.name if route else "rule_fallback"
         # An unparseable reply falls back to the rules rather than failing the run.
-        return parse_route(reply) or RuleRouter().route(state)
+        return route or RuleRouter().route(state)

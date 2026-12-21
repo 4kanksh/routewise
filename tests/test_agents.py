@@ -15,6 +15,14 @@ def test_search_agent_dedupes_and_caps_sources(monkeypatch):
     assert not any(s["read"] for s in out["sources"])
 
 
+def test_search_agent_falls_back_to_the_question_when_no_queries_come_back(monkeypatch):
+    monkeypatch.setattr(agents, "complete", lambda *a, **k: "")
+    searched = []
+    monkeypatch.setattr(agents, "web_search", lambda q, n: searched.append(q) or [])
+    out = agents.search_agent({"question": "What is LoRA?"})
+    assert searched == ["What is LoRA?"] and out["queries"] == ["What is LoRA?"]
+
+
 def test_read_agent_cites_source_numbers_and_skips_irrelevant(monkeypatch):
     replies = iter(["- LoRA freezes base weights\n- adds low-rank matrices", "NONE"])
     monkeypatch.setattr(agents, "complete", lambda *a, **k: next(replies))

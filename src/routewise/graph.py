@@ -36,7 +36,8 @@ def build_graph(
     def decide(state: ResearchState) -> dict:
         steps = state.get("steps", 0)
         chosen = router.route(state) if steps < max_steps else Route.DONE
-        if log_path is not None and steps < max_steps:
+        decided_by_router = getattr(router, "last_source", router.name) == router.name
+        if log_path is not None and steps < max_steps and decided_by_router:
             log_path.parent.mkdir(parents=True, exist_ok=True)
             with log_path.open("a", encoding="utf-8") as f:
                 record = {
