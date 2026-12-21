@@ -35,4 +35,4 @@ select = ["E", "F", "I", "B", "UP", "ISC"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
