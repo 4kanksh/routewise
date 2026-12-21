@@ -1,0 +1,48 @@
+"""Agent tests with the LLM, search and fetching replaced by fakes, so they run offline in CI."""
+
+from routewise import agents
+
+
+def test_search_agent_dedupes_and_caps_sources(monkeypatch):
+    monkeypatch.setattr(agents, "complete", lambda *a, **k: "lora memory\n- lora paper\n3. x")
+    hits = [{"href": f"https://e.com/{i}", "title": f"t{i}", "body": "b"} for i in range(3)]
+    monkeypatch.setattr(agents, "web_search", lambda q, n: hits)  # same hits for every query
+
+    out = agents.search_agent({"question": "What is LoRA?"})
+
+    assert len(out["queries"]) == 3
+    assert [s["url"] for s in out["sources"]] == [h["href"] for h in hits]
+    assert not any(s["read"] for s in out["sources"])
+
+
+def test_read_agent_cites_source_numbers_and_skips_irrelevant(monkeypatch):
+    replies = iter(["- LoRA freezes base weights\n- adds low-rank matrices", "NONE"])
+    monkeypatch.setattr(agents, "complete", lambda *a, **k: next(replies))
+    monkeypatch.setattr(agents, "fetch_text", lambda url: "page text")
+    state = {
+        "question": "q",
+        "sources": [
+            {"url": "a", "title": "A", "snippet": "", "read": True},
+            {"url": "b", "title": "B", "snippet": "", "read": False},
+            {"url": "c", "title": "C", "snippet": "", "read": False},
+        ],
+    }
+
+    out = agents.read_agent(state)
+
+    assert out["notes"] == ["[2] LoRA freezes base weights", "[2] adds low-rank matrices"]
+    assert all(s["read"] for s in out["sources"])
+    assert state["sources"][1]["read"] is False  # input state not mutated
+
+
+def test_write_then_factcheck(monkeypatch):
+    monkeypatch.setattr(agents, "complete", lambda *a, **k: "LoRA is cheap [1].")
+    out = agents.write_agent({"question": "q", "notes": ["[1] cheap"], "issues": ["old"]})
+    assert out == {"draft": "LoRA is cheap [1].", "checked": False, "issues": []}
+
+    monkeypatch.setattr(agents, "complete", lambda *a, **k: "- claim 1 cites [3], not in notes")
+    out = agents.factcheck_agent({"notes": ["[1] cheap"], "draft": "x [3]"})
+    assert out == {"checked": True, "issues": ["claim 1 cites [3], not in notes"]}
+
+    monkeypatch.setattr(agents, "complete", lambda *a, **k: "OK")
+    assert agents.factcheck_agent({"draft": "x"})["issues"] == []
