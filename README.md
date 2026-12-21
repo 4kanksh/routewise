@@ -1,9 +1,8 @@
 # RouteWise
 
 A multi-agent research assistant whose orchestration is done by a **small fine-tuned router model**
-instead of a large LLM: cheaper and faster per question at comparable answer quality.
-
-**Live demo:** _(Hugging Face Space link)_ · **Router model:** _(HF Hub link)_ · **Demo video:** _(link)_
+instead of a large LLM, with the goal of making each question cheaper and faster at comparable answer
+quality.
 
 ## How it works
 
