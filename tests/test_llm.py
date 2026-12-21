@@ -17,7 +17,10 @@ def fake_response(text: str):
 
 
 def rate_limited(model: str):
-    return litellm.RateLimitError(message="quota", llm_provider="fake", model=model)
+    """A daily-quota style limit: too long to wait out, so the provider should be switched."""
+    return litellm.RateLimitError(
+        message="Daily quota used up. Please try again in 25m0s.", llm_provider="fake", model=model
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -26,6 +29,34 @@ def setup(monkeypatch):
     monkeypatch.setenv("ROUTEWISE_FALLBACK_MODELS", "groq/b, groq/c")
     llm._cooling_until.clear()
     llm.start_meter()
+    slept = []
+    monkeypatch.setattr(llm, "_sleep", slept.append)
+    return slept
+
+
+def test_waits_out_a_short_rate_limit_on_the_same_model(monkeypatch, setup):
+    calls = []
+
+    def call(model, prompt, max_tokens):
+        calls.append(model)
+        if len(calls) < 3:
+            raise litellm.RateLimitError(
+                message="Rate limit reached. Please try again in 6s.", llm_provider="groq",
+                model=model,
+            )
+        return fake_response("ok")
+
+    monkeypatch.setattr(llm, "_call", call)
+    assert llm.complete("hi") == "ok"
+    assert calls == ["gemini/a"] * 3  # retried, did not switch
+    assert len(setup) == 2 and all(6 <= s < 7 for s in setup)
+
+
+def test_retry_after_parsing():
+    assert llm._retry_after(Exception("Please try again in 6s.")) == 6
+    assert llm._retry_after(Exception("try again in 850ms")) == 0.85
+    assert llm._retry_after(Exception("try again in 2m30.5s")) == 150.5
+    assert llm._retry_after(Exception("quota exceeded")) == 0
 
 
 def test_switches_to_fallback_and_cools_down_the_failed_model(monkeypatch):

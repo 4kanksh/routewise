@@ -1,6 +1,8 @@
 """One place for every LLM call, so calls, tokens and cost can be counted per research run."""
 
 import logging
+import random
+import re
 import time
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -52,10 +54,44 @@ def _call(model: str, prompt: str, max_tokens: int):
     return completion(
         model=model,
         messages=[{"role": "user", "content": prompt}],
-        max_tokens=max_tokens,
+        # Reasoning models spend hidden "thinking" tokens out of the same budget as the reply,
+        # so a 5-token router answer would come back empty without this headroom.
+        max_tokens=max_tokens + settings.reasoning_tokens,
+        reasoning_effort="low",
         temperature=0,
-        drop_params=True,  # some models (e.g. newer Gemini) reject temperature; skip, don't fail
+        drop_params=True,  # providers that don't take a parameter get it dropped, not an error
     )
+
+
+RATE_LIMIT_RETRIES = 4
+MAX_WAIT_S = 60  # longer waits mean a daily quota is used up: switch provider instead
+_sleep = time.sleep  # replaced in tests
+
+
+def _retry_after(error: Exception) -> float:
+    """Seconds the provider asked us to wait ('try again in 6s' / '850ms'), or 0 if it didn't."""
+    match = re.search(r"try again in (?:(\d+)m)?([\d.]+)(ms|s)", str(error))
+    if not match:
+        return 0.0
+    minutes, value, unit = match.groups()
+    seconds = float(value) / 1000 if unit == "ms" else float(value)
+    return seconds + 60 * int(minutes or 0)
+
+
+def _call_with_retries(model: str, prompt: str, max_tokens: int):
+    """Wait out short per-minute rate limits on the same model before giving up on it."""
+    import litellm
+
+    for attempt in range(RATE_LIMIT_RETRIES + 1):
+        try:
+            return _call(model, prompt, max_tokens)
+        except litellm.RateLimitError as e:
+            wait = _retry_after(e) or 2 ** (attempt + 1)
+            if attempt == RATE_LIMIT_RETRIES or wait > MAX_WAIT_S:
+                raise
+            log.info("%s rate-limited; retrying in %.1fs", model, wait)
+            _sleep(wait + random.uniform(0, 0.5))
+    raise AssertionError("unreachable")
 
 
 def model_chain(model: str | None = None) -> list[str]:
@@ -74,7 +110,7 @@ def complete(prompt: str, max_tokens: int = 800, model: str | None = None) -> st
     chain = model_chain(model)
     for i, name in enumerate(chain):
         try:
-            resp = _call(name, prompt, max_tokens)
+            resp = _call_with_retries(name, prompt, max_tokens)
             break
         except Exception as e:
             if i == len(chain) - 1 or not _provider_unavailable(e):

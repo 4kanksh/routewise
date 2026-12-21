@@ -24,6 +24,11 @@ class Settings:
         return [m.strip() for m in raw.split(",") if m.strip()]
 
     @property
+    def reasoning_tokens(self) -> int:
+        """Extra token budget for reasoning models' hidden thinking (0 for non-reasoning models)."""
+        return int(os.getenv("ROUTEWISE_REASONING_TOKENS", "1024"))
+
+    @property
     def judge_model(self) -> str:
         return os.getenv("ROUTEWISE_JUDGE_MODEL") or self.llm_model
 
