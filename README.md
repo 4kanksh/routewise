@@ -1,8 +1,7 @@
 # RouteWise
 
 A multi-agent research assistant whose orchestration is done by a **small fine-tuned router model**
-instead of a large LLM, with the goal of making each question cheaper and faster at comparable answer
-quality.
+instead of a large LLM: cheaper and faster per question at comparable answer quality.
 
 ## How it works
 
