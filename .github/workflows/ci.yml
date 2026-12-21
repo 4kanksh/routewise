@@ -1,0 +1,63 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 3 * * 1" # weekly smoke eval, Monday 03:00 UTC
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    if: github.event_name != 'schedule'
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t routewise .
+
+  smoke-eval:
+    # Runs 5 real questions weekly. Add ROUTEWISE_LLM_MODEL and your provider's API key as
+    # repository secrets (Settings > Secrets and variables > Actions) to enable it.
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    env:
+      ROUTEWISE_LLM_MODEL: ${{ secrets.ROUTEWISE_LLM_MODEL }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      ROUTEWISE_ROUTER: llm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e .
+      - name: Skip when secrets are missing
+        id: check
+        run: echo "ready=${{ env.ROUTEWISE_LLM_MODEL != '' }}" >> "$GITHUB_OUTPUT"
+      - if: steps.check.outputs.ready == 'true'
+        run: python evals/run_evals.py --limit 5
+      - if: steps.check.outputs.ready == 'true'
+        name: Fail if quality dropped
+        run: |
+          python - <<'EOF'
+          import json, sys
+          rows = [json.loads(l) for l in open("evals/results/llm.jsonl")]
+          rate = sum(r["success"] for r in rows) / len(rows)
+          print(f"success rate {rate:.0%}")
+          sys.exit(0 if rate >= 0.6 else 1)
+          EOF
