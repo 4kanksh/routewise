@@ -107,5 +107,3 @@ The first runs against real models and the live web exposed problems the offline
   quota runs out.
 - **Search results are messy.** Some came back as relative redirect links that cannot be opened; they are
   now filtered out before the read step.
-
-See [PLAN.md](PLAN.md) for the build plan.

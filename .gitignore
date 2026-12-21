@@ -10,3 +10,6 @@ data/
 models/
 mlruns/
 mlflow.db
+
+# Personal build plan, kept local only
+PLAN.md
