@@ -1,5 +1,7 @@
 """Public Gradio demo. Rate-limited so strangers can't drain the API budget."""
 
+import os
+
 import gradio as gr
 
 from routewise.config import settings
@@ -7,7 +9,10 @@ from routewise.ratelimit import RateLimiter
 from routewise.run import research
 
 MAX_QUESTION_CHARS = 300
-limiter = RateLimiter(per_user_per_hour=5, total_per_day=200)
+# One question uses about 27 LLM calls, so free-tier quotas allow only a handful a day.
+PER_USER_PER_HOUR = int(os.getenv("ROUTEWISE_DEMO_PER_USER_HOUR", "2"))
+PER_DAY = int(os.getenv("ROUTEWISE_DEMO_PER_DAY", "5"))
+limiter = RateLimiter(per_user_per_hour=PER_USER_PER_HOUR, total_per_day=PER_DAY)
 
 
 def client_id(request: gr.Request | None) -> str:
@@ -42,6 +47,8 @@ with gr.Blocks(title="RouteWise") as demo:
         "# RouteWise\n"
         "A multi-agent research assistant. Agents search the web, take cited notes, write a "
         f"report and fact-check it. A **{settings.router}** router decides which agent goes next."
+        "\n\nA question takes a few minutes. The demo runs on free API quotas, so it answers up "
+        f"to {PER_DAY} questions a day in total."
     )
     question = gr.Textbox(
         label="Research question",
