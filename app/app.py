@@ -1,6 +1,8 @@
 """Public Gradio demo. Rate-limited so strangers can't drain the API budget."""
 
 import os
+import queue
+import threading
 
 import gradio as gr
 
@@ -25,21 +27,57 @@ def client_id(request: gr.Request | None) -> str:
     return request.client.host if request.client else "unknown"
 
 
+AGENT_LABELS = {
+    "search": "searching the web",
+    "read": "reading sources",
+    "write": "writing the report",
+    "factcheck": "fact-checking the draft",
+    "done": "finishing",
+}
+
+
+def progress(state: dict) -> str:
+    """One line per router decision so far, plus what the agents have gathered."""
+    history = state.get("history", [])
+    lines = [
+        f"{i}. Router chose **{r}**: {AGENT_LABELS.get(r, r)}" for i, r in enumerate(history, 1)
+    ]
+    sources = state.get("sources", [])
+    read = sum(1 for s in sources if s.get("read"))
+    found = f"{len(sources)} sources found, {read} read, {len(state.get('notes', []))} notes taken"
+    return "**Working...**  \n" + "  \n".join(lines or ["Starting..."]) + f"  \n\n_{found}_"
+
+
 def ask(question: str, request: gr.Request):
     question = (question or "").strip()[:MAX_QUESTION_CHARS]
     if not question:
-        return "Type a research question first.", ""
+        yield "Type a research question first.", ""
+        return
     if not limiter.allow(client_id(request)):
-        return "The demo's rate limit is reached. Please try again later.", ""
-    try:
-        result = research(question)
-    except Exception as e:  # noqa: BLE001 - show a message instead of a stack trace
-        return f"Something went wrong: {type(e).__name__}. Please try again.", ""
+        yield "The demo's rate limit is reached. Please try again later.", ""
+        return
+    updates: queue.Queue = queue.Queue()
+    outcome: dict = {}
+
+    def work():
+        try:
+            outcome["result"] = research(question, on_update=updates.put)
+        except Exception as e:  # noqa: BLE001 - show a message instead of a stack trace
+            outcome["error"] = e
+        updates.put(None)
+
+    threading.Thread(target=work, daemon=True).start()
+    while (state := updates.get()) is not None:
+        yield "", progress(state)
+    if "error" in outcome:
+        yield f"Something went wrong: {type(outcome['error']).__name__}. Please try again.", ""
+        return
+    result = outcome["result"]
     stats = (
         f"**Router:** {result['router']} · **Route:** {' → '.join(result.get('history', []))}  \n"
         f"{result['latency_s']}s · {result['llm_calls']} LLM calls · ${result['cost_usd']:.4f}"
     )
-    return result["report"], stats
+    yield result["report"], stats
 
 
 with gr.Blocks(title="RouteWise") as demo:

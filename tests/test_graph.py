@@ -82,3 +82,19 @@ def test_guard_blocks_impossible_routes():
     checked = {"draft": "d", "checked": True}
     assert guard(Route.FACTCHECK, {**checked, "issues": []}, 10) == Route.DONE
     assert guard(Route.FACTCHECK, {**checked, "issues": ["x"]}, 10) == Route.WRITE
+
+
+def test_research_reports_progress_after_every_step(monkeypatch, tmp_path):
+    from routewise import graph as graph_module
+    from routewise.run import research
+
+    monkeypatch.setattr(graph_module, "AGENTS", fake_agents())
+    monkeypatch.setenv("ROUTEWISE_LOG_DIR", str(tmp_path))
+    updates = []
+
+    result = research("q", "rule", on_update=updates.append)
+
+    assert result["history"] == ["search", "read", "write", "factcheck", "done"]
+    seen = [u.get("history", []) for u in updates]
+    assert seen[-1] == result["history"]
+    assert len({len(h) for h in seen}) == len(result["history"]) + 1  # every decision was reported

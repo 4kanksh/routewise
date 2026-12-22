@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
@@ -40,7 +41,12 @@ def format_report(state: dict) -> str:
     return draft + ("\n\n**Sources**\n\n" + "\n".join(f"- {r}" for r in refs) if refs else "")
 
 
-def research(question: str, router_kind: str | None = None) -> dict:
+def research(
+    question: str,
+    router_kind: str | None = None,
+    on_update: Callable[[dict], None] | None = None,
+) -> dict:
+    """Answer one question. `on_update`, if given, receives the state after every step."""
     kind = router_kind or settings.router
     log_dir = Path(settings.log_dir)
     # Only the LLM router's decisions are logged: they are the small router's training labels.
@@ -51,9 +57,14 @@ def research(question: str, router_kind: str | None = None) -> dict:
     )
     meter = start_meter()
     start = time.perf_counter()
-    state = graph.invoke(
-        {"question": question}, {"recursion_limit": 2 * settings.max_steps + 5}
-    )
+    state: dict = {}
+    for state in graph.stream(
+        {"question": question},
+        {"recursion_limit": 2 * settings.max_steps + 5},
+        stream_mode="values",
+    ):
+        if on_update is not None:
+            on_update(state)
     result = {
         **state,
         "router": kind,
