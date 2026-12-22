@@ -55,3 +55,11 @@ def test_write_then_factcheck(monkeypatch):
 
     monkeypatch.setattr(agents, "complete", lambda *a, **k: "OK")
     assert agents.factcheck_agent({"draft": "x"})["issues"] == []
+
+
+def test_queries_lose_typographic_characters_the_search_backend_cannot_match():
+    from routewise.agents import clean_query
+
+    assert clean_query('"LoRA vs full fine\u2011tuning \u2014 GPU\u00a0memory"') == (
+        "LoRA vs full fine-tuning - GPU memory"
+    )

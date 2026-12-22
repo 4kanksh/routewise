@@ -38,6 +38,16 @@ def fetch_text(url: str) -> str | None:
     return trafilatura.extract(page) if page else None
 
 
+# Models often write typographic dashes and quotes; the search backend finds nothing for them.
+_ASCII = str.maketrans({"\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-",
+                        "\u2014": "-", "\u2212": "-", "\u2018": "'", "\u2019": "'",
+                        "\u201c": "", "\u201d": "", "\u00a0": " ", "\u202f": " "})
+
+
+def clean_query(query: str) -> str:
+    return " ".join(query.translate(_ASCII).strip('"').split())
+
+
 def search_agent(state: ResearchState) -> dict:
     reply = complete(
         "Write 3 web search queries that would find sources for this question, covering what "
@@ -45,7 +55,7 @@ def search_agent(state: ResearchState) -> dict:
         f"Question: {state['question']}\n\nNotes so far:\n{_notes(state)}",
         max_tokens=150,
     )
-    queries = [q.strip('"') for q in _bullets(reply)][:3] or [state["question"]]
+    queries = [q for q in map(clean_query, _bullets(reply)) if q][:3] or [state["question"]]
     sources: list[Source] = list(state.get("sources", []))
     seen = {s["url"] for s in sources}
     for query in queries:
