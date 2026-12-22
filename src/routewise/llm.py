@@ -5,7 +5,7 @@ import random
 import re
 import time
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .config import settings
 
@@ -17,6 +17,7 @@ class Meter:
     calls: int = 0
     tokens: int = 0
     cost_usd: float = 0.0
+    models: dict[str, int] = field(default_factory=dict)  # calls answered by each model
 
 
 _meter: ContextVar[Meter | None] = ContextVar("routewise_meter", default=None)
@@ -33,7 +34,7 @@ COOLDOWN_S = 600  # after a model hits a limit, skip it for this long
 _cooling_until: dict[str, float] = {}
 
 
-def _provider_unavailable(error: Exception) -> bool:
+def provider_unavailable(error: Exception) -> bool:
     """Errors that mean 'this provider can't serve us right now', so another one should try."""
     import litellm
 
@@ -113,7 +114,7 @@ def complete(prompt: str, max_tokens: int = 800, model: str | None = None) -> st
             resp = _call_with_retries(name, prompt, max_tokens)
             break
         except Exception as e:
-            if i == len(chain) - 1 or not _provider_unavailable(e):
+            if i == len(chain) - 1 or not provider_unavailable(e):
                 raise
             _cooling_until[name] = time.time() + COOLDOWN_S
             log.warning(
@@ -123,6 +124,7 @@ def complete(prompt: str, max_tokens: int = 800, model: str | None = None) -> st
     if meter is None:
         meter = start_meter()
     meter.calls += 1
+    meter.models[name] = meter.models.get(name, 0) + 1
     usage = getattr(resp, "usage", None)
     if usage is not None:
         meter.tokens += getattr(usage, "total_tokens", 0) or 0

@@ -73,6 +73,7 @@ def research(
         "llm_calls": meter.calls,
         "tokens": meter.tokens,
         "cost_usd": meter.cost_usd,
+        "models": meter.models,
     }
     log_dir.mkdir(parents=True, exist_ok=True)
     with (log_dir / "runs.jsonl").open("a", encoding="utf-8") as f:
