@@ -1,15 +1,21 @@
 """Generate varied research questions for collecting router training data, then run them.
 
-    python training/generate_questions.py --n 300 --out data/train_questions.jsonl
+    python training/generate_questions.py --n 150 --out data/train_questions.jsonl
     python training/generate_questions.py --run data/train_questions.jsonl
 
-Running with the LLM router appends every routing decision to logs/routes.jsonl.
+Running with the LLM router appends every routing decision to logs/routes.jsonl. If the API quota
+runs out, run the same command again to continue with the questions that are left.
 Keep these questions separate from evals/questions.jsonl so the eval set stays unseen.
 """
 
 import argparse
 import json
+import math
+import sys
+from itertools import zip_longest
 from pathlib import Path
+
+PAUSED = 75  # exit code when every model is out of quota
 
 TOPICS = [
     "machine learning", "medicine", "climate", "space", "economics", "history", "programming",
@@ -21,8 +27,8 @@ TOPICS = [
 def generate(n: int) -> list[dict]:
     from routewise.llm import complete
 
-    per_topic = max(1, n // len(TOPICS))
-    questions = []
+    per_topic = math.ceil(n / len(TOPICS))
+    by_topic = []
     for topic in TOPICS:
         reply = complete(
             f"Write {per_topic} different research questions about {topic} that need several web "
@@ -30,33 +36,51 @@ def generate(n: int) -> list[dict]:
             "numbering.",
             max_tokens=60 * per_topic,
         )
-        for line in reply.splitlines():
-            q = line.strip(" -*0123456789.)\t")
-            if q.endswith("?"):
-                questions.append({"id": f"t{len(questions):04d}", "question": q, "topic": topic})
-    return questions[:n]
+        lines = [line.strip(" -*0123456789.)\t") for line in reply.splitlines()]
+        by_topic.append([(topic, q) for q in lines if q.endswith("?")][:per_topic])
+    # One question from each topic in turn, so stopping early still leaves a varied set.
+    mixed = [pair for turn in zip_longest(*by_topic) for pair in turn if pair]
+    return [{"id": f"t{i:04d}", "question": q, "topic": t} for i, (t, q) in enumerate(mixed[:n])]
 
 
 def run_all(path: Path) -> None:
+    """Run the questions not finished yet. Running out of quota is raised, not skipped."""
+    from routewise.llm import provider_unavailable
     from routewise.run import research
 
     lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    done_path = path.with_suffix(".done")
+    done = set(done_path.read_text(encoding="utf-8").split()) if done_path.exists() else set()
     for i, q in enumerate(lines, start=1):
+        if q["id"] in done:
+            continue
         try:
             res = research(q["question"], "llm")
-            print(f"[{i}/{len(lines)}] {' > '.join(res.get('history', []))}")
-        except Exception as e:  # noqa: BLE001 - keep collecting on failures
-            print(f"[{i}/{len(lines)}] failed: {e!r}")
+            print(f"[{i}/{len(lines)}] {' > '.join(res.get('history', []))}", flush=True)
+        except Exception as e:  # noqa: BLE001 - one failed question shouldn't stop the rest
+            if provider_unavailable(e):
+                raise
+            print(f"[{i}/{len(lines)}] failed: {e!r}", flush=True)
+        with done_path.open("a", encoding="utf-8") as f:
+            f.write(q["id"] + "\n")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--n", type=int, default=300)
+    parser.add_argument("--n", type=int, default=150)
     parser.add_argument("--out", default="data/train_questions.jsonl")
     parser.add_argument("--run", help="run every question in this file with the LLM router")
     args = parser.parse_args()
     if args.run:
-        run_all(Path(args.run))
+        from routewise.llm import provider_unavailable
+
+        try:
+            run_all(Path(args.run))
+        except Exception as e:
+            if not provider_unavailable(e):
+                raise
+            print(f"Paused: no model available ({type(e).__name__}). Run again later to continue.")
+            sys.exit(PAUSED)
         return
     questions = generate(args.n)
     out = Path(args.out)
