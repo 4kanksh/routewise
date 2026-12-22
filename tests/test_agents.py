@@ -25,7 +25,8 @@ def test_search_agent_falls_back_to_the_question_when_no_queries_come_back(monke
 
 
 def test_read_agent_cites_source_numbers_and_skips_irrelevant(monkeypatch):
-    replies = iter(["- LoRA freezes base weights\n- adds low-rank matrices", "NONE"])
+    notes = "Here are 2 points:\n- LoRA freezes base weights\n- adds low-rank matrices"
+    replies = iter([notes, "NONE"])
     monkeypatch.setattr(agents, "complete", lambda *a, **k: next(replies))
     monkeypatch.setattr(agents, "fetch_text", lambda url: "page text")
     state = {

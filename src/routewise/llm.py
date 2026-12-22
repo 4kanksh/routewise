@@ -65,7 +65,8 @@ def _call(model: str, prompt: str, max_tokens: int):
         # Reasoning models spend hidden "thinking" tokens out of the same budget as the reply,
         # so a 5-token router answer would come back empty without this headroom.
         max_tokens=max_tokens + settings.reasoning_tokens,
-        reasoning_effort="low",
+        # Ollama rejects this for models that can't reason, instead of ignoring it.
+        reasoning_effort=None if model.startswith("ollama") else "low",
         temperature=0,
         drop_params=True,  # providers that don't take a parameter get it dropped, not an error
     )
@@ -111,15 +112,16 @@ def model_chain(model: str | None = None) -> list[str]:
     return ready or chain  # if everything is cooling down, try them all anyway
 
 
-def complete(prompt: str, max_tokens: int = 800, model: str | None = None) -> str:
-    """Call the model; if its provider is out of quota or refuses, switch to the next fallback."""
-    from litellm import completion_cost
+QUOTA_CHECK_S = 300
+QUOTA_CHECKS = 300  # about a day
 
+
+def _call_chain(prompt: str, max_tokens: int, model: str | None):
+    """Try each model in turn; returns the response and the name of the model that answered."""
     chain = model_chain(model)
     for i, name in enumerate(chain):
         try:
-            resp = _call_with_retries(name, prompt, max_tokens)
-            break
+            return _call_with_retries(name, prompt, max_tokens), name
         except Exception as e:
             unavailable = provider_unavailable(e)
             if i == len(chain) - 1 or not (unavailable or _bad_tool_call(e)):
@@ -129,6 +131,26 @@ def complete(prompt: str, max_tokens: int = 800, model: str | None = None) -> st
             log.warning(
                 "%s failed (%s); switching to %s", name, type(e).__name__, chain[i + 1]
             )
+    raise AssertionError("unreachable")
+
+
+def complete(prompt: str, max_tokens: int = 800, model: str | None = None) -> str:
+    """Call the model; if its provider is out of quota or refuses, switch to the next fallback."""
+    import litellm
+    from litellm import completion_cost
+
+    checks = QUOTA_CHECKS if settings.wait_for_quota else 0
+    while True:
+        try:
+            resp, name = _call_chain(prompt, max_tokens, model)
+            break
+        except litellm.RateLimitError:
+            if checks == 0:
+                raise
+            checks -= 1
+            log.warning("every model is out of quota; checking again in %ds", QUOTA_CHECK_S)
+            _sleep(QUOTA_CHECK_S)
+            _cooling_until.clear()
     meter = _meter.get()
     if meter is None:
         meter = start_meter()

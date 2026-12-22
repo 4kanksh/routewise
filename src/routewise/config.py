@@ -38,6 +38,11 @@ class Settings:
         return os.getenv("ROUTEWISE_NOTES_MODEL") or None
 
     @property
+    def wait_for_quota(self) -> bool:
+        """For long unattended jobs: wait for quota to come back instead of losing the question."""
+        return os.getenv("ROUTEWISE_WAIT_FOR_QUOTA", "") == "1"
+
+    @property
     def router(self) -> str:
         return os.getenv("ROUTEWISE_ROUTER", "llm")
 

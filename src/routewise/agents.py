@@ -93,7 +93,8 @@ def read_agent(state: ResearchState) -> dict:
         )
         if reply.strip().upper().startswith("NONE"):
             continue
-        notes += [f"[{n}] {b}" for b in _bullets(reply)]
+        # Small models like to announce their list ("Here are 5 bullet points:").
+        notes += [f"[{n}] {b}" for b in _bullets(reply) if not b.endswith(":")]
     return {"sources": sources, "notes": notes}
 
 

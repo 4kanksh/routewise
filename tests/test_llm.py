@@ -104,3 +104,19 @@ def test_a_stray_tool_call_goes_to_the_next_model_without_a_cooldown(monkeypatch
     monkeypatch.setattr(llm, "_call", call)
     assert llm.complete("hi") == "from groq/b"
     assert llm.model_chain()[0] == "gemini/a"
+
+
+def test_can_wait_for_quota_instead_of_giving_up(monkeypatch, setup):
+    monkeypatch.setenv("ROUTEWISE_WAIT_FOR_QUOTA", "1")
+    tried = []
+
+    def call(model, prompt, max_tokens):
+        tried.append(model)
+        if len(tried) <= 3:
+            raise rate_limited(model)
+        return fake_response(f"from {model}")
+
+    monkeypatch.setattr(llm, "_call", call)
+    assert llm.complete("hi") == "from gemini/a"
+    assert tried == ["gemini/a", "groq/b", "groq/c", "gemini/a"]
+    assert setup == [llm.QUOTA_CHECK_S]
