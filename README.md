@@ -4,6 +4,7 @@ A multi-agent research assistant whose orchestration is done by a **small fine-t
 instead of a large LLM: cheaper and faster per question at comparable answer quality.
 
 <a href="demo/routewise-demo.mp4"><img src="demo/routewise-demo.gif" alt="Demo: asking a research question, the router choosing each agent live, and the cited report" width="100%"></a>
+
 ## How it works
 
 ```
