@@ -33,6 +33,11 @@ class Settings:
         return os.getenv("ROUTEWISE_JUDGE_MODEL") or self.llm_model
 
     @property
+    def notes_model(self) -> str | None:
+        """Model that takes notes from pages. A local one saves API quota for harder steps."""
+        return os.getenv("ROUTEWISE_NOTES_MODEL") or None
+
+    @property
     def router(self) -> str:
         return os.getenv("ROUTEWISE_ROUTER", "llm")
 

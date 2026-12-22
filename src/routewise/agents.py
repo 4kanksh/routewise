@@ -2,6 +2,7 @@
 
 import logging
 
+from .config import settings
 from .llm import complete
 from .state import ResearchState, Source
 
@@ -88,6 +89,7 @@ def read_agent(state: ResearchState) -> dict:
             "bullet points. If nothing is relevant, reply NONE.\n\n"
             f"Question: {state['question']}\n\nSource: {source['title']}\n{text[:PAGE_CHARS]}",
             max_tokens=300,
+            model=settings.notes_model,
         )
         if reply.strip().upper().startswith("NONE"):
             continue

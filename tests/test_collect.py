@@ -34,6 +34,8 @@ def test_quota_stop_resumes_without_skipping_or_repeating(monkeypatch, tmp_path)
 
     with pytest.raises(litellm.RateLimitError):
         gq.run_all(path)
+    gq.run_all(path, limit=3)
+    assert asked[-1] == "three"
     gq.run_all(path)
     gq.run_all(path)  # nothing left
     assert asked == ["one", "two", "two", "three", "four"]

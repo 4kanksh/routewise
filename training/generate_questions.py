@@ -43,12 +43,13 @@ def generate(n: int) -> list[dict]:
     return [{"id": f"t{i:04d}", "question": q, "topic": t} for i, (t, q) in enumerate(mixed[:n])]
 
 
-def run_all(path: Path) -> None:
+def run_all(path: Path, limit: int | None = None) -> None:
     """Run the questions not finished yet. Running out of quota is raised, not skipped."""
     from routewise.llm import provider_unavailable
     from routewise.run import research
 
     lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    lines = lines[:limit]
     done_path = path.with_suffix(".done")
     done = set(done_path.read_text(encoding="utf-8").split()) if done_path.exists() else set()
     for i, q in enumerate(lines, start=1):
@@ -70,12 +71,13 @@ def main() -> None:
     parser.add_argument("--n", type=int, default=150)
     parser.add_argument("--out", default="data/train_questions.jsonl")
     parser.add_argument("--run", help="run every question in this file with the LLM router")
+    parser.add_argument("--limit", type=int, help="with --run, stop after this many questions")
     args = parser.parse_args()
     if args.run:
         from routewise.llm import provider_unavailable
 
         try:
-            run_all(Path(args.run))
+            run_all(Path(args.run), args.limit)
         except Exception as e:
             if not provider_unavailable(e):
                 raise

@@ -91,3 +91,16 @@ def test_raises_when_every_provider_fails(monkeypatch):
     monkeypatch.setattr(llm, "_call", call)
     with pytest.raises(litellm.RateLimitError):
         llm.complete("hi")
+
+
+def test_a_stray_tool_call_goes_to_the_next_model_without_a_cooldown(monkeypatch):
+    def call(model, prompt, max_tokens):
+        if model == "gemini/a":
+            raise litellm.BadRequestError(
+                "Tool choice is none, but model called a tool", model=model, llm_provider="groq"
+            )
+        return fake_response(f"from {model}")
+
+    monkeypatch.setattr(llm, "_call", call)
+    assert llm.complete("hi") == "from groq/b"
+    assert llm.model_chain()[0] == "gemini/a"

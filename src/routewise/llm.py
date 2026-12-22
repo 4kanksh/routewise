@@ -49,6 +49,13 @@ def provider_unavailable(error: Exception) -> bool:
     return isinstance(error, kinds)
 
 
+def _bad_tool_call(error: Exception) -> bool:
+    """The model tried to use a tool it wasn't given. Repeating the prompt rarely helps."""
+    import litellm
+
+    return isinstance(error, litellm.BadRequestError) and "called a tool" in str(error)
+
+
 def _call(model: str, prompt: str, max_tokens: int):
     from litellm import completion
 
@@ -114,11 +121,13 @@ def complete(prompt: str, max_tokens: int = 800, model: str | None = None) -> st
             resp = _call_with_retries(name, prompt, max_tokens)
             break
         except Exception as e:
-            if i == len(chain) - 1 or not provider_unavailable(e):
+            unavailable = provider_unavailable(e)
+            if i == len(chain) - 1 or not (unavailable or _bad_tool_call(e)):
                 raise
-            _cooling_until[name] = time.time() + COOLDOWN_S
+            if unavailable:
+                _cooling_until[name] = time.time() + COOLDOWN_S
             log.warning(
-                "%s unavailable (%s); switching to %s", name, type(e).__name__, chain[i + 1]
+                "%s failed (%s); switching to %s", name, type(e).__name__, chain[i + 1]
             )
     meter = _meter.get()
     if meter is None:
