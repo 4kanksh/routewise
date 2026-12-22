@@ -3,7 +3,8 @@
     python training/build_dataset.py --log logs/routes.jsonl --out data/router
 
 Splits by question, not by row: every decision from one question lands in the same split, so the
-test set measures the router on questions it has never seen.
+test set measures the router on questions it has never seen. Questions from the end-to-end eval set
+are left out, so that eval stays unseen too.
 """
 
 import argparse
@@ -26,6 +27,12 @@ def load_rows(path: Path) -> list[dict]:
     return rows
 
 
+def drop_questions(rows: list[dict], path: Path) -> list[dict]:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    held_out = {json.loads(line)["question"].strip() for line in lines if line.strip()}
+    return [r for r in rows if r["question"].strip() not in held_out]
+
+
 def split_by_question(rows: list[dict], seed: int, val: float, test: float) -> dict[str, list]:
     by_question = defaultdict(list)
     for row in rows:
@@ -45,12 +52,13 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--log", default="logs/routes.jsonl")
     parser.add_argument("--out", default="data/router")
+    parser.add_argument("--exclude", default="evals/questions.jsonl")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--val", type=float, default=0.1)
     parser.add_argument("--test", type=float, default=0.1)
     args = parser.parse_args()
 
-    rows = load_rows(Path(args.log))
+    rows = drop_questions(load_rows(Path(args.log)), Path(args.exclude))
     splits = split_by_question(rows, args.seed, args.val, args.test)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)

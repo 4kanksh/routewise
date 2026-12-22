@@ -22,3 +22,12 @@ def test_split_keeps_each_question_in_one_split(tmp_path):
     assert len(questions["test"]) == 2 and len(questions["val"]) == 2
     assert not questions["test"] & questions["train"]
     assert not questions["val"] & questions["train"]
+
+
+def test_eval_questions_never_reach_the_training_data(tmp_path):
+    from training.build_dataset import drop_questions
+
+    evals = tmp_path / "questions.jsonl"
+    evals.write_text('{"id": "q1", "question": "held out"}\n', encoding="utf-8")
+    rows = [{"question": "held out"}, {"question": "train me"}]
+    assert drop_questions(rows, evals) == [{"question": "train me"}]
