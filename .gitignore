@@ -13,3 +13,7 @@ mlflow.db
 
 # Personal build plan, kept local only
 PLAN.md
+
+# Demo recorder
+demo/node_modules/
+demo/raw.webm
