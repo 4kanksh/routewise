@@ -43,10 +43,19 @@ def provider_unavailable(error: Exception) -> bool:
         litellm.PermissionDeniedError,
         litellm.AuthenticationError,
         litellm.ServiceUnavailableError,
+        litellm.InternalServerError,  # also raised when the internet connection is down
         litellm.APIConnectionError,
         litellm.Timeout,
     )
     return isinstance(error, kinds)
+
+
+def _worth_waiting_for(error: Exception) -> bool:
+    """Quota refills and connections come back; a rejected key doesn't fix itself."""
+    import litellm
+
+    rejected = (litellm.PermissionDeniedError, litellm.AuthenticationError)
+    return provider_unavailable(error) and not isinstance(error, rejected)
 
 
 def _bad_tool_call(error: Exception) -> bool:
@@ -136,7 +145,6 @@ def _call_chain(prompt: str, max_tokens: int, model: str | None):
 
 def complete(prompt: str, max_tokens: int = 800, model: str | None = None) -> str:
     """Call the model; if its provider is out of quota or refuses, switch to the next fallback."""
-    import litellm
     from litellm import completion_cost
 
     checks = QUOTA_CHECKS if settings.wait_for_quota else 0
@@ -144,11 +152,13 @@ def complete(prompt: str, max_tokens: int = 800, model: str | None = None) -> st
         try:
             resp, name = _call_chain(prompt, max_tokens, model)
             break
-        except litellm.RateLimitError:
-            if checks == 0:
+        except Exception as e:
+            if checks == 0 or not _worth_waiting_for(e):
                 raise
             checks -= 1
-            log.warning("every model is out of quota; checking again in %ds", QUOTA_CHECK_S)
+            log.warning(
+                "no model available (%s); checking again in %ds", type(e).__name__, QUOTA_CHECK_S
+            )
             _sleep(QUOTA_CHECK_S)
             _cooling_until.clear()
     meter = _meter.get()

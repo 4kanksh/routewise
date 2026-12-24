@@ -120,3 +120,23 @@ def test_can_wait_for_quota_instead_of_giving_up(monkeypatch, setup):
     assert llm.complete("hi") == "from gemini/a"
     assert tried == ["gemini/a", "groq/b", "groq/c", "gemini/a"]
     assert setup == [llm.QUOTA_CHECK_S]
+
+
+def test_waits_for_a_lost_connection_but_not_a_rejected_key(monkeypatch, setup):
+    monkeypatch.setenv("ROUTEWISE_WAIT_FOR_QUOTA", "1")
+    offline = litellm.InternalServerError("getaddrinfo failed", llm_provider="x", model="m")
+    errors = [offline] * 3
+
+    def call(model, prompt, max_tokens):
+        if errors:
+            raise errors.pop()
+        return fake_response("back online")
+
+    monkeypatch.setattr(llm, "_call", call)
+    assert llm.complete("hi") == "back online"
+    assert setup == [llm.QUOTA_CHECK_S]
+
+    errors += [litellm.AuthenticationError("bad key", llm_provider="x", model="m")] * 3
+    with pytest.raises(litellm.AuthenticationError):
+        llm.complete("hi")
+    assert setup == [llm.QUOTA_CHECK_S]
