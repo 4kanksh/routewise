@@ -21,7 +21,7 @@ def main() -> None:
     parser.add_argument("--data", default="data/router")
     parser.add_argument("--base", default="distilbert-base-uncased")
     parser.add_argument("--out", default="models/router")
-    parser.add_argument("--epochs", type=float, default=4)
+    parser.add_argument("--epochs", type=float, default=15)
     parser.add_argument("--lr", type=float, default=3e-5)
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--class-weights", action="store_true", help="counter rare routes")
@@ -88,7 +88,8 @@ def main() -> None:
         num_train_epochs=args.epochs,
         learning_rate=args.lr,
         per_device_train_batch_size=args.batch_size,
-        per_device_eval_batch_size=64,
+        per_device_eval_batch_size=args.batch_size,
+        fp16=torch.cuda.is_available(),  # faster, and fits a 4 GB laptop GPU
         eval_strategy="epoch",
         save_strategy="epoch",
         save_total_limit=1,
