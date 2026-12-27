@@ -1,7 +1,7 @@
 # RouteWise
 
 A multi-agent research assistant whose orchestration is done by a **small fine-tuned router model**
-instead of a large LLM: cheaper and faster per question at comparable answer quality.
+instead of a large LLM: about 40% fewer LLM calls per question with the same average quality score.
 
 <a href="demo/routewise-demo.mp4"><img src="demo/routewise-demo.gif" alt="Demo: asking a research question, the router choosing each agent live, and the cited report" width="100%"></a>
 
@@ -33,6 +33,30 @@ All three routers are compared on the same question set (`evals/questions.jsonl`
 The small router is also scored on held-out routing decisions (accuracy, macro-F1, latency). The data is
 split by question, so no test question appears in training. Every run is logged to MLflow.
 
+## Results
+
+The small router is DistilBERT, fine-tuned on the LLM router's decisions from 100 research questions: 80
+for training (606 decisions), 10 for tuning and 10 for testing.
+
+**Routing decisions** (74 held-out decisions from the 10 test questions):
+
+| Router | Agrees with the LLM router | Macro-F1 |
+|---|---|---|
+| `small` | **95%** | **0.95** |
+| `rule` | 78% | 0.83 |
+
+**Full reports** (the 10 questions in `evals/questions.jsonl`, all graded by `gpt-oss-120b`):
+
+| Router | Average score (1–5) | Scored 4 or 5 | LLM calls per question |
+|---|---|---|---|
+| `small` | 4.4 | 9 of 10 | 9.6 |
+| `llm` | 4.4 | 10 of 10 | 16.5 |
+| `rule` | 4.2 | 9 of 10 | 6.0 |
+
+The small router matches the LLM router's average score with about 40% fewer calls. The fixed rules are
+close behind and use the fewest calls, and 10 questions are too few to separate scores this close. The
+reports were written by a mix of models, because free-tier limits trigger fallbacks.
+
 ## Quickstart
 
 ```bash
@@ -51,15 +75,15 @@ python evals/run_evals.py --router llm
 python evals/run_evals.py --router rule
 ```
 
-Collect router training data, then train the small router (GPU recommended; free Colab/Kaggle works,
-CPU is fine for a quick test):
+Collect router training data, then train the small router (a GPU with 4 GB of memory is enough;
+free Colab/Kaggle works, and CPU is fine for a quick test):
 
 ```bash
-python training/generate_questions.py --n 300                 # kept separate from the eval set
+python training/generate_questions.py --n 100                 # kept separate from the eval set
 python training/generate_questions.py --run data/train_questions.jsonl   # logs LLM-router decisions
 pip install -e ".[train]"
 python training/build_dataset.py                              # split by question, no leakage
-python training/train_router.py --class-weights --push-to your-username/routewise-router
+python training/train_router.py --push-to your-username/routewise-router
 python training/eval_router.py                                # small vs rule: accuracy, F1, latency
 python evals/run_evals.py --router small                      # the headline comparison
 mlflow ui                                                     # compare every run
@@ -104,8 +128,8 @@ The first runs against real models and the live web exposed problems the offline
 - **Silent fallbacks would have poisoned the training data.** When the LLM router's reply could not be
   parsed, the rule router stepped in, and its decision was logged as if the LLM had made it. Only real LLM
   decisions are logged as labels now.
-- **Free-tier limits shape the design.** A research question takes about 27 LLM calls, so per-minute and
-  per-day quotas matter. Calls wait out short rate limits and switch to a fallback model when a daily
-  quota runs out.
+- **Free-tier limits shape the design.** A research question averages 16.5 LLM calls with the LLM router, so
+  per-minute and per-day quotas matter. Calls wait out short rate limits and switch to a fallback model
+  when a daily quota runs out.
 - **Search results are messy.** Some came back as relative redirect links that cannot be opened; they are
   now filtered out before the read step.
