@@ -64,3 +64,10 @@ def test_queries_lose_typographic_characters_the_search_backend_cannot_match():
     assert clean_query('"LoRA vs full fine\u2011tuning \u2014 GPU\u00a0memory"') == (
         "LoRA vs full fine-tuning - GPU memory"
     )
+
+
+def test_reports_use_one_citation_style(monkeypatch):
+    draft = "Cold【1†L1-L2】【12†L4-L5】. Fast [1,4, 7]. Plain [2]. List [a, b]."
+    monkeypatch.setattr(agents, "complete", lambda *a, **k: draft)
+    out = agents.write_agent({"question": "q", "notes": []})
+    assert out["draft"] == "Cold[1][12]. Fast [1][4][7]. Plain [2]. List [a, b]."

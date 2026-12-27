@@ -1,6 +1,7 @@
 """The four worker agents. Each reads the state and returns only the fields it changes."""
 
 import logging
+import re
 
 from .config import settings
 from .llm import complete
@@ -98,6 +99,16 @@ def read_agent(state: ResearchState) -> dict:
     return {"sources": sources, "notes": notes}
 
 
+def plain_citations(text: str) -> str:
+    """Turn the other citation styles models use, 【1†L1-L2】 and [1,4], into [1] and [1][4]."""
+    text = re.sub(r"【(\d+)[^】]*】", r"[\1]", text)
+    return re.sub(
+        r"\[(\d+(?:\s*,\s*\d+)+)\]",
+        lambda m: "".join(f"[{n}]" for n in re.findall(r"\d+", m.group(1))),
+        text,
+    )
+
+
 def write_agent(state: ResearchState) -> dict:
     issues = state.get("issues", [])
     fix = ""
@@ -110,7 +121,7 @@ def write_agent(state: ResearchState) -> dict:
         f"Question: {state['question']}\n\nNotes:\n{_notes(state)}",
         max_tokens=900,
     )
-    return {"draft": draft, "checked": False, "issues": []}
+    return {"draft": plain_citations(draft), "checked": False, "issues": []}
 
 
 def factcheck_agent(state: ResearchState) -> dict:
