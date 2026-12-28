@@ -35,6 +35,13 @@ AGENT_LABELS = {
     "done": "finishing",
 }
 
+# Models write math as \( \) or \[ \]. A single $ is left out because reports quote prices.
+MATH_DELIMITERS = [
+    {"left": "$$", "right": "$$", "display": True},
+    {"left": "\\[", "right": "\\]", "display": True},
+    {"left": "\\(", "right": "\\)", "display": False},
+]
+
 
 def progress(state: dict) -> str:
     """One line per router decision so far, plus what the agents have gathered."""
@@ -95,7 +102,7 @@ with gr.Blocks(title="RouteWise") as demo:
     )
     button = gr.Button("Research", variant="primary")
     stats = gr.Markdown()
-    report = gr.Markdown()
+    report = gr.Markdown(latex_delimiters=MATH_DELIMITERS)
     for trigger in (button.click, question.submit):
         trigger(ask, question, [report, stats], concurrency_limit=2)
 
